@@ -3,6 +3,7 @@ import { userSessionsTable, usersTable } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import db from '../db/index.js';
 import { randomBytes, createHmac } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 
 const router = express.Router();
 
@@ -55,9 +56,18 @@ router.post('/login', async (req, res) => {
         return res.status(400).json({ message: 'Invalid email or password' });
     }
 
-    const session = await db.insert(userSessionsTable).values({ userId: user.id }).returning({ id: userSessionsTable.id });
+    // const session = await db.insert(userSessionsTable).values({ userId: user.id }).returning({ id: userSessionsTable.id });
 
-    res.json({ status: "success", message: 'Login successful', sessionId: session[0].id });
+    const payload ={
+        id: user.id,
+        name: user.name,
+        email: user.email,
+    }
+
+    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+    res.json({ status: "success", message: 'Login successful', token});
+
 });
 
 export default router;
