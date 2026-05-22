@@ -1,0 +1,63 @@
+import express from 'express';
+import { userSessionsTable, usersTable } from '../db/schema.js';
+import { eq } from 'drizzle-orm';
+import db from '../db/index.js';
+import { randomBytes, createHmac } from 'node:crypto';
+
+const router = express.Router();
+
+router.patch('/', async (req, res) => {
+    const user = req.user;
+  if (!user) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+    const { name } = req.body;
+
+    await db.update(usersTable).set({ name }).where(eq(usersTable.id, user.id));
+
+    res.json({ status: "success", message: 'User updated successfully' });
+});
+
+// Define your user-related routes here
+router.get('/', async(req, res) => {
+ const user = req.user;
+  if (!user) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+ 
+    res.json({ status: "success", data: user });
+});
+
+router.post('/signup', async (req, res) => {
+    const { name, email, password } = req.body;
+
+    const [existingUser] = await db.select().from(usersTable).where((table) => eq(table.email, email));
+    if (existingUser) {
+        return res.status(400).json({ message: 'User already exists' });
+    }
+
+    const salt = randomBytes(256).toString('hex');
+    const hashedPassword = createHmac('sha256', salt).update(password).digest('hex');
+
+    const [user] = await db.insert(usersTable).values({ name, email, password: hashedPassword, salt }).returning({ id: usersTable.id });
+    res.status(201).json({ status: "success", message: 'User created successfully' });
+});
+router.post('/login', async (req, res) => {
+    const { email, password } = req.body;
+
+    const [user] = await db.select().from(usersTable).where((table) => eq(table.email, email));
+    if (!user) {
+        return res.status(400).json({ message: 'Invalid email or password' });
+    }
+
+    const hashedPassword = createHmac('sha256', user.salt).update(password).digest('hex');
+    if (hashedPassword !== user.password) {
+        return res.status(400).json({ message: 'Invalid email or password' });
+    }
+
+    const session = await db.insert(userSessionsTable).values({ userId: user.id }).returning({ id: userSessionsTable.id });
+
+    res.json({ status: "success", message: 'Login successful', sessionId: session[0].id });
+});
+
+export default router;
