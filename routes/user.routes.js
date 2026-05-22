@@ -4,14 +4,11 @@ import { eq } from 'drizzle-orm';
 import db from '../db/index.js';
 import { randomBytes, createHmac } from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { ensureAuthenticated } from '../middlewares/auth.middleware.js';
 
 const router = express.Router();
 
-router.patch('/', async (req, res) => {
-    const user = req.user;
-  if (!user) {
-    return res.status(401).json({ message: 'Unauthorized' });
-  }
+router.patch('/', ensureAuthenticated, async (req, res) => {
     const { name } = req.body;
 
     await db.update(usersTable).set({ name }).where(eq(usersTable.id, user.id));
@@ -20,11 +17,7 @@ router.patch('/', async (req, res) => {
 });
 
 // Define your user-related routes here
-router.get('/', async(req, res) => {
- const user = req.user;
-  if (!user) {
-    return res.status(401).json({ message: 'Unauthorized' });
-  }
+router.get('/', ensureAuthenticated, async(req, res) => {
  
     res.json({ status: "success", data: user });
 });
@@ -46,7 +39,14 @@ router.post('/signup', async (req, res) => {
 router.post('/login', async (req, res) => {
     const { email, password } = req.body;
 
-    const [user] = await db.select().from(usersTable).where((table) => eq(table.email, email));
+    const [user] = await db.select({
+        id: usersTable.id,
+        name: usersTable.name,
+        email: usersTable.email,
+        password: usersTable.password,
+        salt: usersTable.salt,
+        role: usersTable.role,
+    }).from(usersTable).where((table) => eq(table.email, email));
     if (!user) {
         return res.status(400).json({ message: 'Invalid email or password' });
     }
@@ -62,6 +62,7 @@ router.post('/login', async (req, res) => {
         id: user.id,
         name: user.name,
         email: user.email,
+        role: user.role,
     }
 
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
